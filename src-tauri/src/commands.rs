@@ -36,7 +36,15 @@ pub async fn copy_item(app: AppHandle, id: i64, plain: bool) -> Result<()> {
 }
 #[tauri::command]
 pub async fn paste_item(app: AppHandle, id: i64, plain: bool) -> Result<PasteOutcome> {
-    blocking(app, move |a| crate::paste::paste(a, id, plain)).await
+    blocking(app, move |a| crate::paste::paste(a, &[id], plain)).await
+}
+#[tauri::command]
+pub async fn paste_items(app: AppHandle, ids: Vec<i64>) -> Result<PasteOutcome> {
+    blocking(app, move |a| {
+        let plain = a.state::<AppState>().settings()?.paste_plain;
+        crate::paste::paste(a, &ids, plain)
+    })
+    .await
 }
 #[tauri::command]
 pub async fn set_favorite(app: AppHandle, id: i64, value: bool) -> Result<ClipItem> {

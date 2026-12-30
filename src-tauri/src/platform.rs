@@ -57,6 +57,7 @@ pub fn pid(window: HWND) -> u32 {
 #[derive(Clone, Copy, Debug)]
 pub struct PasteTarget {
     pub window: isize,
+    word_document: bool,
     focus: Option<isize>,
     process: u32,
     thread: u32,
@@ -84,6 +85,11 @@ impl PasteTarget {
         foreground() == hwnd(self.window)
     }
     fn restore_focus(self) {
+        // Attaching input queues resets keyboard state. Word restores its own document
+        // pane on activation, so leave a correctly focused pane and selection alone.
+        if self.focus_ready() {
+            return;
+        }
         let Some(focus) = self.saved_focus() else {
             return;
         };
@@ -109,7 +115,7 @@ impl PasteTarget {
             return false;
         }
         let Some(expected) = self.saved_focus() else {
-            return true;
+            return self.focus.is_none();
         };
         gui_focus(self.thread).is_some_and(|focus| focus == expected || belongs_to(expected, focus))
     }
@@ -183,6 +189,7 @@ pub fn target(window: HWND, excluded: HWND) -> Option<PasteTarget> {
         let thread = GetWindowThreadProcessId(root, None);
         Some(PasteTarget {
             window: root.0 as isize,
+            word_document: class == "OpusApp",
             focus: gui_focus(thread)
                 .filter(|focus| belongs_to(root, *focus))
                 .map(|focus| focus.0 as isize),
@@ -320,13 +327,23 @@ pub fn key(code: VIRTUAL_KEY, up: bool) -> INPUT {
         },
     }
 }
-pub fn paste_to(target: PasteTarget) -> Result<()> {
+pub fn paste_to(target: PasteTarget, clipboard_sequence: u32) -> Result<()> {
     let window = hwnd(target.window);
-    if !target.activate() {
-        return Err(CmdError::new(
-            "internal",
-            "Paste target did not receive focus",
-        ));
+    // SetForegroundWindow transfers focus asynchronously across input queues.
+    // In particular Word can still be processing activation when the panel hides.
+    // Wait for that handoff before testing the focused child or sending input.
+    let activation = Instant::now();
+    if foreground() != window {
+        target.activate();
+    }
+    while foreground() != window {
+        if !target.valid() || activation.elapsed() >= Duration::from_millis(500) {
+            return Err(CmdError::new(
+                "internal",
+                "Paste target did not receive focus",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
     let start = Instant::now();
     loop {
@@ -346,28 +363,36 @@ pub fn paste_to(target: PasteTarget) -> Result<()> {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    target.restore_focus();
+    let settle = Duration::from_millis(80);
     let start = Instant::now();
     let mut stable = None;
-    while start.elapsed() < Duration::from_millis(500) {
-        if !target.valid() || foreground() != window {
+    while start.elapsed() < Duration::from_millis(500) + settle {
+        let current = foreground();
+        if !target.valid() || (!current.0.is_null() && current != window) {
             return Err(CmdError::new("internal", "Paste target lost focus"));
         }
         if target.focus_ready() {
-            if stable.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(80) {
+            if stable.get_or_insert_with(Instant::now).elapsed() >= settle {
                 break;
             }
         } else {
             stable = None;
-            target.restore_focus();
+            if !target.word_document || start.elapsed() >= Duration::from_millis(150) {
+                target.restore_focus();
+            }
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    if !target.focus_ready() || stable.is_none_or(|time| time.elapsed() < Duration::from_millis(80))
-    {
+    if !target.focus_ready() || stable.is_none_or(|time| time.elapsed() < settle) {
         return Err(CmdError::new(
             "internal",
             "Paste input control did not receive stable focus",
+        ));
+    }
+    if crate::clipboard::sequence() != clipboard_sequence {
+        return Err(CmdError::new(
+            "io",
+            "Target or clipboard changed during paste",
         ));
     }
     let keys = [
@@ -726,7 +751,7 @@ mod tests {
             SetFocus(Some(edit)).unwrap();
             let saved = target(window, HWND::default()).unwrap();
             assert_eq!(saved.focus, Some(edit.0 as isize));
-            paste_to(saved).unwrap();
+            paste_to(saved, crate::clipboard::sequence()).unwrap();
 
             let mut received = Vec::new();
             let start = Instant::now();

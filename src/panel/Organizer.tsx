@@ -121,6 +121,7 @@ export function useOrganizer(p: Props) {
       if (mine === generation.current) {
         setIds(all);
         setMode(true);
+        document.getElementById('clip-list')?.focus({ preventScroll: true });
       }
     } catch (e) {
       error(e);
@@ -135,6 +136,9 @@ export function useOrganizer(p: Props) {
       return;
     }
     setMode(true);
+    if (document.activeElement?.tagName === 'BUTTON') {
+      document.getElementById('clip-list')?.focus({ preventScroll: true });
+    }
     if (event?.shiftKey && anchor.current != null) {
       const from = p.items.findIndex((i) => i.id === anchor.current);
       const to = p.items.findIndex((i) => i.id === id);
@@ -195,6 +199,19 @@ export function useOrganizer(p: Props) {
     setReverse(false);
     setDraft(p.options.group ?? '');
     setDialog(action);
+  };
+  const pasteSelection = async () => {
+    if (busy || !ids.length) return;
+    if (ids.length > 1000) return p.notify(t.errors.too_large);
+    setBusy(true);
+    try {
+      const result = await api.pasteItems(ids);
+      if (result.reason === 'elevated_target') p.notify(t.toast.elevated);
+    } catch (e) {
+      error(e);
+    } finally {
+      setBusy(false);
+    }
   };
   const onKey = (e: KeyboardEvent) => {
     if (dialog) return true;
@@ -266,8 +283,9 @@ export function useOrganizer(p: Props) {
       return true;
     }
     if (e.key === 'Enter') {
+      if (target?.closest('button')) return true;
       e.preventDefault();
-      open('merge');
+      if (!e.repeat) void pasteSelection();
       return true;
     }
     if (e.ctrlKey && (/^[1-9]$/.test(e.key) || ['s', 'p'].includes(e.key.toLowerCase()))) {

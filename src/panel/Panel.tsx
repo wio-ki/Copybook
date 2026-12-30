@@ -755,7 +755,13 @@ export function Panel() {
       </div>
 
       <footer className="panel-foot" data-tauri-drag-region>
-        {organizer.mode ? <span className="hints"><kbd className="kbd">Ctrl+A</kbd><span>{lang==='zh-CN'?'全选':'All'}</span><kbd className="kbd">Ctrl+Del</kbd><span>{t.actions.delete}</span><kbd className="kbd">Esc</kbd><span>{lang==='zh-CN'?'退出':'Exit'}</span></span> : <span className="hints" data-tauri-drag-region>
+        {organizer.mode ? (
+          <span className="hints">
+            <kbd className="kbd">↵</kbd><span>{lang === 'zh-CN' ? '分行粘贴' : 'Paste lines'}</span>
+            <kbd className="kbd">Ctrl+A</kbd><span>{lang === 'zh-CN' ? '全选' : 'All'}</span>
+            <kbd className="kbd">Esc</kbd><span>{lang === 'zh-CN' ? '退出' : 'Exit'}</span>
+          </span>
+        ) : <span className="hints" data-tauri-drag-region>
           <kbd className="kbd">↵</kbd>
           <span>{plainDefault ? t.panel.hintPlain : t.panel.hintPaste}</span>
           {detail ? (

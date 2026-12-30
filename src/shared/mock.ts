@@ -314,6 +314,11 @@ export function createMockBackend(): Backend {
       emit('panel://hidden', {});
       return delay({ pasted: true, reason: null });
     },
+    async pasteItems(ids) {
+      ids.map(find).forEach(bump);
+      emit('panel://hidden', {});
+      return delay({ pasted: true, reason: null });
+    },
     async copyItem(id) {
       bump(find(id));
       return delay(undefined);

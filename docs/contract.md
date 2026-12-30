@@ -1,4 +1,18 @@
-# Copybook — frontend/backend contract (v1.6.3)
+# Copybook — frontend/backend contract (v1.7.0)
+
+## v1.7.0 Word and multi-select paste
+
+* Double-click and Enter share one paste operation. Wait up to 500 ms for the asynchronous
+  foreground handoff, give Word time to restore its document pane, then verify the saved
+  target, focused child and clipboard sequence before sending Ctrl+V once.
+* In multi-select, Enter pastes the selection in selection order. Ctrl+C and Merge
+  open the existing text merge preview. With one selection use normal single-item paste.
+* `paste_items` accepts 1–1000 distinct IDs. Multiple items form one clipboard payload
+  with a line break between records, preserving internal line breaks. Use full text for
+  text and URLs, paths for files, embedded PNGs in RTF and HTML for images, and quoted
+  exported PNG paths in the Unicode fallback. Apply the same auto-paste, target checks
+  and usage tracking as `paste_item`. Reject batches over 5 MB of text or 64 MiB of PNGs
+  before replacing the clipboard.
 
 ## v1.6.3 multi-select
 
@@ -448,6 +462,7 @@ Arguments are passed as one object with these camelCase keys. Every command retu
 | `get_item` | `{ id }` | `ClipItem` | `not_found` if missing |
 | `get_item_content` | `{ id, maxChars }` | `ItemContent` | `maxChars` 1..5 000 000 |
 | `paste_item` | `{ id, plain }` | `PasteOutcome` | see Paste |
+| `paste_items` | `{ ids }` | `PasteOutcome` | see v1.7.0 |
 
 Panel keyboard (frontend): quick paste is `Ctrl+1..9` or `Ctrl+Shift+1..9`; some apps hold
 `Ctrl+1..3` as global hotkeys, which swallow them system-wide.
@@ -502,10 +517,10 @@ Panel keyboard (frontend): quick paste is `Ctrl+1..9` or `Ctrl+Shift+1..9`; some
 3. If there is no valid paste target: hide, return `no_target`.
 4. If the target process is elevated and Copybook is not: keep the panel open and return
    `elevated_target` (the clipboard already holds the item; the UI tells the user).
-5. Activate the target while the panel still has the foreground, hide the panel, wait until
-   the target is the foreground window (<= 300 ms), wait until Shift / Alt / Win are released
-   (<= 1 s), give the target time to restore its focused control (80 ms), send Ctrl+V with
-   `SendInput`, return `{ pasted: true, reason: null }`. Ctrl may stay held (quick paste).
+5. Activate the target while the panel still has the foreground and hide the panel.
+   Wait for modifiers and mouse buttons to release (<= 1 s) and for stable input focus
+   (80 ms). Send Ctrl+V once with `SendInput`.
+   Return `{ pasted: true, reason: null }`.
 
 ## 6. Events (`emit` to all windows)
 

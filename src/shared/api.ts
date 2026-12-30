@@ -24,6 +24,7 @@ export interface Backend {
   getItem(id: number): Promise<ClipItem>;
   getItemContent(id: number, maxChars: number): Promise<ItemContent>;
   pasteItem(id: number, plain: boolean): Promise<PasteOutcome>;
+  pasteItems(ids: number[]): Promise<PasteOutcome>;
   copyItem(id: number, plain: boolean): Promise<void>;
   setFavorite(id: number, value: boolean): Promise<ClipItem>;
   setPinned(id: number, value: boolean): Promise<ClipItem>;
@@ -113,6 +114,7 @@ async function createTauriBackend(): Promise<Backend> {
     getItem: (id) => call('get_item', { id }),
     getItemContent: (id, maxChars) => call('get_item_content', { id, maxChars }),
     pasteItem: (id, plain) => call('paste_item', { id, plain }),
+    pasteItems: (ids) => call('paste_items', { ids }),
     copyItem: (id, plain) => call('copy_item', { id, plain }),
     setFavorite: (id, value) => call('set_favorite', { id, value }),
     setPinned: (id, value) => call('set_pinned', { id, value }),

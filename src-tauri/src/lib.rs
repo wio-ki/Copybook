@@ -150,6 +150,7 @@ pub fn run() {
             commands::get_item,
             commands::get_item_content,
             commands::paste_item,
+            commands::paste_items,
             commands::copy_item,
             commands::set_favorite,
             commands::set_pinned,

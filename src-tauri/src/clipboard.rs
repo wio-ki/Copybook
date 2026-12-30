@@ -298,6 +298,10 @@ impl Writer {
                 }
             }
         }
+        self.publish(owner, formats)
+    }
+
+    pub fn publish(&self, owner: HWND, formats: Vec<(u32, Vec<u8>)>) -> Result<()> {
         let _gate = self.gate.lock().map_err(|_| CmdError::internal())?;
         let _clipboard = ClipboardGuard::open(Some(owner))?;
         // SAFETY: clipboard is open and this process supplies a live owner HWND.

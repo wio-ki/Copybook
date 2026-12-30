@@ -347,12 +347,19 @@ impl Storage {
         )?;
         self.get(id)
     }
-    pub fn bump(&self, id: i64, move_to_top: bool) -> Result<()> {
-        self.get(id)?;
-        self.conn.execute(
-            "UPDATE items SET use_count=use_count+1,last_used_at=CASE WHEN ? THEN ? ELSE last_used_at END WHERE id=?",
-            params![move_to_top,now_ms(),id],
+    pub fn bump(&mut self, ids: &[i64], move_to_top: bool) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let now = now_ms();
+        let mut update = tx.prepare(
+            "UPDATE items SET use_count=use_count+1,last_used_at=CASE WHEN ? THEN ? ELSE last_used_at END WHERE id=? AND deleted_at IS NULL",
         )?;
+        for id in ids {
+            if update.execute(params![move_to_top, now, id])? == 0 {
+                return Err(CmdError::new("not_found", "Item does not exist"));
+            }
+        }
+        drop(update);
+        tx.commit()?;
         Ok(())
     }
     pub fn matching_ids(&self, query: &ListQuery) -> Result<Vec<i64>> {
@@ -1122,7 +1129,7 @@ mod tests {
         );
         assert!(db.move_favorite(captured, FavoriteDirection::Up).unwrap());
         assert!(!db.move_favorite(captured, FavoriteDirection::Up).unwrap());
-        db.bump(duplicate.id, true).unwrap();
+        db.bump(&[duplicate.id], true).unwrap();
         assert_eq!(
             db.matching_ids(&folder).unwrap(),
             vec![captured, duplicate.id]

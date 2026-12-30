@@ -54,7 +54,45 @@ try {
     await page.locator('.row').first().waitFor();
     await backend(page, async () => {
       const b = await (await import('/src/shared/api.ts')).getBackend();
+      window.__pastes = [];
+      b.pasteItems = async (ids) => {
+        window.__pastes.push(ids);
+        return { pasted: true, reason: null };
+      };
+      b.pasteItem = async (id) => {
+        window.__pastes.push(id);
+        return { pasted: true, reason: null };
+      };
+    });
+    const text = page.locator('.row--text').first();
+    const url = page.locator('.row').filter({ has: page.locator('.row-url') }).first();
+    const image = page.locator('.row--image').first();
+    const id = (locator) => locator.evaluate((el) => Number(el.id.slice(5)));
+    await text.dblclick();
+    await url.click({ modifiers: ['Control'] });
+    await image.click();
+    await text.click();
+    await page.getByText('已选 3 条', { exact: true }).waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '多选', exact: true }).click();
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await page.evaluate(() => window.__pastes), [
+      await id(text), [await id(url), await id(image), await id(text)],
+    ]);
+    await context.close();
+    console.log('Double-click pastes once. Enter submits mixed selections in click order and ignores empty selections.');
+  }
+  {
+    const { context, page } = await open('/panel.html?lang=zh-CN');
+    await page.locator('.row').first().waitFor();
+    await backend(page, async () => {
+      const b = await (await import('/src/shared/api.ts')).getBackend();
       window.__pasteCalls = 0;
+      b.pasteItems = async (ids) => {
+        window.__allPasted = ids;
+        return { pasted: true, reason: null };
+      };
       b.pasteItem = async () => {
         window.__pasteCalls++;
         return { pasted: true, reason: null };
@@ -82,6 +120,9 @@ try {
       async () => (await (await import('/src/shared/api.ts')).api.getStats()).total,
     );
     await page.getByText(`已选 ${total} 条`, { exact: true }).waitFor();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__allPasted?.length > 0);
+    assert.equal(await page.evaluate(() => window.__allPasted.length), total);
     await page.locator('.selection-bar').getByRole('button', { name: '删除', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
     await page.getByRole('button', { name: '撤销', exact: true }).waitFor();
@@ -112,7 +153,7 @@ try {
       .nth(0)
       .click({ modifiers: ['Control'] });
     await page.locator('.row').nth(1).click();
-    await page.locator('.selection-bar').getByRole('button', { name: '合并', exact: true }).click();
+    await page.keyboard.press('Control+c');
     const preview = page.getByRole('textbox', { name: '合并预览', exact: true });
     await page.waitForFunction(() => !document.querySelector('dialog textarea').value.includes('正在加载'));
     const first = await preview.inputValue();
